@@ -46,6 +46,13 @@ def usd(x: float) -> str:
     return f"${x:,.0f}"
 
 
+def usd_k(x: float) -> str:
+    """Compact dollars for metric cards, e.g. $163k."""
+    if abs(x) < 1000:
+        return usd(x)
+    return f"${x / 1000:,.1f}k" if abs(x) < 100_000 else f"${x / 1000:,.0f}k"
+
+
 # ---------------------------------------------------------------- data & model
 @st.cache_data
 def load_data() -> pd.DataFrame:
@@ -90,9 +97,9 @@ def page_overview():
 
     k = st.columns(4)
     k[0].metric("Sales", f"{len(d):,}")
-    k[1].metric("Median price", usd(d["SalePrice"].median()))
-    k[2].metric("Median price per sq ft", usd(d["PricePerSqFt"].median()))
-    k[3].metric("Median living area", f"{d['GrLivArea'].median():,.0f} sq ft")
+    k[1].metric("Median price", usd_k(d["SalePrice"].median()))
+    k[2].metric("Median $/sq ft", usd(d["PricePerSqFt"].median()))
+    k[3].metric("Median size", f"{d['GrLivArea'].median():,.0f} sq ft")
 
     c1, c2 = st.columns(2)
     fig = px.histogram(d, x="SalePrice", nbins=50, title="Sale price distribution")
@@ -221,7 +228,7 @@ def page_estimator():
         st.info("Showing the estimate for the default house. Change the details and press **Estimate price**.")
     c = st.columns([1, 1, 1])
     c[0].metric("Estimated sale price", usd(price))
-    c[1].metric("80% range", f"{usd(lo)} – {usd(hi)}",
+    c[1].metric("80% range", f"{usd_k(lo)} – {usd_k(hi)}",
                 help="Based on the spread of errors on held-out houses: 8 in 10 sold within this range.")
     c[2].metric("Price per sq ft", usd(price / max(living, 1)))
 
@@ -260,7 +267,7 @@ def page_estimator():
                    "OverallQual": "Quality", "YearBuilt": "Built", "BedroomAbvGr": "Beds",
                    "GarageCars": "Garage", "YrSold": "Year sold"}),
         hide_index=True, width="stretch",
-        column_config={"Sold for": st.column_config.NumberColumn(format="$%d")})
+        column_config={"Sold for": st.column_config.NumberColumn(format="$%,d")})
 
 
 def page_performance():
@@ -269,10 +276,10 @@ def page_performance():
     st.caption(f"Selected model: **{metrics['selected_model']}**, chosen by 5-fold cross-validation. "
                f"All scores below are on {metrics['n_holdout_rows']} houses the models never saw during training or tuning.")
     k = st.columns(4)
-    k[0].metric("RMSLE (Kaggle metric)", f"{h['rmsle']:.4f}")
-    k[1].metric("Mean absolute error", usd(h["mae_usd"]))
-    k[2].metric("Mean absolute % error", f"{h['mape_pct']:.1f}%")
-    k[3].metric("R²", f"{h['r2']:.3f}")
+    k[0].metric("RMSLE", f"{h['rmsle']:.3f}", help="Root mean squared error of log prices (the Kaggle metric)")
+    k[1].metric("Avg. error", usd_k(h["mae_usd"]), help=f"Mean absolute error: {usd(h['mae_usd'])}")
+    k[2].metric("Avg. % error", f"{h['mape_pct']:.1f}%", help="Mean absolute percentage error")
+    k[3].metric("R²", f"{h['r2']:.3f}", help="Share of price variance explained")
 
     st.subheader("Model comparison")
     comp = comparison.sort_values("cv_rmsle_mean", ascending=False)
@@ -292,7 +299,7 @@ def page_performance():
         "CV RMSLE": st.column_config.NumberColumn(format="%.4f"),
         "CV SD": st.column_config.NumberColumn(format="%.4f"),
         "Holdout RMSLE": st.column_config.NumberColumn(format="%.4f"),
-        "Holdout MAE": st.column_config.NumberColumn(format="$%d"),
+        "Holdout MAE": st.column_config.NumberColumn(format="$%,d"),
         "Holdout R²": st.column_config.NumberColumn(format="%.3f")})
 
     c1, c2 = st.columns(2)
@@ -353,13 +360,13 @@ def page_batch():
         out["Neighborhood"] = data["Neighborhood"].map(NEIGHBORHOODS).fillna(data["Neighborhood"])
     k = st.columns(3)
     k[0].metric("Houses scored", f"{len(out):,}")
-    k[1].metric("Median prediction", usd(out["PredictedPrice"].median()))
-    k[2].metric("Range", f"{usd(out['PredictedPrice'].min())} – {usd(out['PredictedPrice'].max())}")
+    k[1].metric("Median prediction", usd_k(out["PredictedPrice"].median()))
+    k[2].metric("Range", f"{usd_k(out['PredictedPrice'].min())} – {usd_k(out['PredictedPrice'].max())}")
     fig = px.histogram(out, x="PredictedPrice", nbins=50, title="Predicted prices")
     fig.update_layout(xaxis_tickprefix="$", bargap=0.05, yaxis_title="Houses")
     st.plotly_chart(fig, width="stretch")
     st.dataframe(out, hide_index=True, width="stretch",
-                 column_config={"PredictedPrice": st.column_config.NumberColumn(format="$%d")})
+                 column_config={"PredictedPrice": st.column_config.NumberColumn(format="$%,d")})
     st.download_button("Download predictions (CSV)", out.to_csv(index=False), "predictions.csv",
                        "text/csv", type="primary")
 
