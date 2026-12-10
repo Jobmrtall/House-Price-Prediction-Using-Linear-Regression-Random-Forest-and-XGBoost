@@ -1,0 +1,21 @@
+{
+  "selected_model": "Blend (ElasticNet + XGBoost + LightGBM)",
+  "trained_at": "2026-12-10T07:07:03+00:00",
+  "n_train_rows": 1166,
+  "n_holdout_rows": 292,
+  "n_final_training_rows": 1458,
+  "cv_rmsle_mean": 0.11066584904891826,
+  "cv_rmsle_std": 0.012208457224155674,
+  "holdout": {
+    "rmsle": 0.10085485569083996,
+    "rmse_usd": 20109.160485711134,
+    "mae_usd": 12940.394430411854,
+    "mape_pct": 7.273002519168349,
+    "r2": 0.9369229081088425
+  },
+  "log_residual_interval_80": {
+    "p10": -0.12245963776328601,
+    "p90": 0.10303631781527298
+  },
+  "quick_run": false
+}

@@ -1,0 +1,12 @@
+# Versions match the environment that produced models/house_price_model.joblib.
+# If the deployment server ends up with other versions, the app refits the model
+# from models/model_comparison.csv instead of loading the file (about 20 seconds).
+scikit-learn==1.9.1
+xgboost==3.4.1
+lightgbm==4.7.0
+pandas==3.0.5
+numpy==2.5.3
+scipy>=1.13
+joblib>=1.4
+streamlit>=1.50
+plotly>=6.0
