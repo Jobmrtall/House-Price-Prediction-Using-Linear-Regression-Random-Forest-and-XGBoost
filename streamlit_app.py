@@ -13,15 +13,15 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
+import ui  # noqa: E402
 from house_price import config as C  # noqa: E402
 from house_price.predict import load_metrics, load_model, load_schema, make_input_row, predict_frame  # noqa: E402
 
-st.set_page_config(page_title="Ames House Price Dashboard", page_icon="🏠", layout="wide")
+st.set_page_config(page_title="Ames House Price Predictor", page_icon="🏠", layout="wide")
+ui.inject_css()
 
-ACCENT = "#2563EB"
-GREY = "#94A3B8"
-px.defaults.template = "plotly_white"
-px.defaults.color_discrete_sequence = [ACCENT, "#F59E0B", "#10B981", "#EF4444", "#8B5CF6"]
+ACCENT = ui.TEAL
+GREY = ui.MUTED
 
 NEIGHBORHOODS = {
     "Blmngtn": "Bloomington Heights", "Blueste": "Bluestem", "BrDale": "Briardale",
@@ -80,8 +80,9 @@ metrics, schema, comparison, holdout, importance = artifacts()
 
 # ---------------------------------------------------------------- pages
 def page_overview():
-    st.title("Ames housing market")
-    st.caption("1,460 residential sales in Ames, Iowa, 2006–2010 (Kaggle training data).")
+    ui.topbar(PAGES, "Market")
+    ui.page_head("Market overview", "Ames housing market",
+                 "1,460 residential sales in Ames, Iowa, 2006–2010. Filter by neighbourhood, year and quality.")
 
     with st.expander("Filters", expanded=True):
         c1, c2, c3 = st.columns([2, 1, 1])
@@ -104,14 +105,14 @@ def page_overview():
     c1, c2 = st.columns(2)
     fig = px.histogram(d, x="SalePrice", nbins=50, title="Sale price distribution")
     fig.update_layout(xaxis_tickprefix="$", bargap=0.05, yaxis_title="Houses")
-    c1.plotly_chart(fig, width="stretch")
+    c1.plotly_chart(ui.style_fig(fig), width="stretch")
 
     fig = px.scatter(d, x="GrLivArea", y="SalePrice", color="OverallQual", opacity=0.7,
-                     color_continuous_scale="Blues", hover_data=["NeighborhoodName", "YearBuilt"],
+                     color_continuous_scale=ui.SEQ_SCALE, hover_data=["NeighborhoodName", "YearBuilt"],
                      title="Price vs living area, coloured by overall quality",
                      labels={"GrLivArea": "Above-ground living area (sq ft)", "OverallQual": "Quality"})
     fig.update_layout(yaxis_tickprefix="$")
-    c2.plotly_chart(fig, width="stretch")
+    c2.plotly_chart(ui.style_fig(fig), width="stretch")
 
     by_nb = (d.groupby("NeighborhoodName")["SalePrice"].agg(["median", "count"])
              .sort_values("median").reset_index())
@@ -119,18 +120,18 @@ def page_overview():
                  hover_data={"count": True}, title="Median sale price by neighbourhood",
                  labels={"median": "Median price", "NeighborhoodName": "", "count": "Sales"})
     fig.update_layout(xaxis_tickprefix="$", height=max(350, 24 * len(by_nb)))
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(ui.style_fig(fig), width="stretch")
 
     c1, c2 = st.columns(2)
     fig = px.box(d, x="OverallQual", y="SalePrice", title="Price by overall quality",
                  labels={"OverallQual": "Overall quality (1–10)"})
     fig.update_layout(yaxis_tickprefix="$")
-    c1.plotly_chart(fig, width="stretch")
+    c1.plotly_chart(ui.style_fig(fig), width="stretch")
 
     decade = d.assign(Decade=(d["YearBuilt"] // 10) * 10).groupby("Decade")["SalePrice"].median().reset_index()
-    fig = px.line(decade, x="Decade", y="SalePrice", markers=True, title="Median price by decade built")
+    fig = px.line(decade, x="Decade", y="SalePrice", markers=True, title="Median price by decade built", color_discrete_sequence=[ui.TEAL])
     fig.update_layout(yaxis_tickprefix="$")
-    c2.plotly_chart(fig, width="stretch")
+    c2.plotly_chart(ui.style_fig(fig), width="stretch")
 
 
 def _select(container, label, col, labels=None, default=None):
@@ -156,109 +157,176 @@ def similar_house_defaults(neighborhood: str, quality: int) -> dict:
     return local
 
 
-def page_estimator():
-    st.title("Price estimator")
-    st.caption("Describe a house. Details you don't set are filled in from similar sales "
-               "(same neighbourhood, similar overall quality).")
+DEFAULT_HOUSE = {
+    "nbhd": "CollgCr", "bldg": "1Fam", "style": "1Story", "oq": 6, "oc": 5, "yb": 1990, "yr": 1995,
+    "exq": "TA", "kq": "TA", "air": "Y", "first": 1100, "second": 0, "bsmt": 1000, "lot": 9500,
+    "beds": 3, "full": 2, "half": 0, "fire": 1, "cars": 2,
+}
 
+
+def house_state() -> dict:
+    if "house" not in st.session_state:
+        st.session_state.house = dict(DEFAULT_HOUSE)
+    return st.session_state.house
+
+
+@st.dialog("Edit property details", width="large")
+def edit_house():
+    h = house_state()
     with st.form("house"):
-        st.subheader("Location and type")
+        st.markdown("**Location and type**")
         c = st.columns(3)
-        nbhd = _select(c[0], "Neighbourhood", "Neighborhood", NEIGHBORHOODS, "CollgCr")
-        bldg = _select(c[1], "Building type", "BldgType", BLDG)
-        style = _select(c[2], "House style", "HouseStyle", STYLE)
-
-        st.subheader("Quality and age")
+        nbhd = _select(c[0], "Neighbourhood", "Neighborhood", NEIGHBORHOODS, h["nbhd"])
+        bldg = _select(c[1], "Building type", "BldgType", BLDG, h["bldg"])
+        style = _select(c[2], "House style", "HouseStyle", STYLE, h["style"])
+        st.markdown("**Quality and age**")
         c = st.columns(4)
-        oq = c[0].slider("Overall quality", 1, 10, 6, help="Material and finish, 1 = very poor, 10 = very excellent")
-        oc = c[1].slider("Overall condition", 1, 10, 5)
-        yb = c[2].number_input("Year built", 1872, 2010, 1990)
-        yr = c[3].number_input("Year remodelled", 1950, 2010, 1995,
-                               help="Same as year built if never remodelled")
+        oq = c[0].slider("Overall quality", 1, 10, h["oq"], help="Material and finish, 1 = very poor, 10 = very excellent")
+        oc = c[1].slider("Overall condition", 1, 10, h["oc"])
+        yb = c[2].number_input("Year built", 1872, 2010, h["yb"])
+        yr = c[3].number_input("Year remodelled", 1950, 2010, h["yr"], help="Same as year built if never remodelled")
         c = st.columns(3)
-        exq = _select(c[0], "Exterior quality", "ExterQual", QUALITY, "TA")
-        kq = _select(c[1], "Kitchen quality", "KitchenQual", QUALITY, "TA")
-        air = c[2].radio("Central air conditioning", ["Y", "N"], horizontal=True,
+        exq = _select(c[0], "Exterior quality", "ExterQual", QUALITY, h["exq"])
+        kq = _select(c[1], "Kitchen quality", "KitchenQual", QUALITY, h["kq"])
+        air = c[2].radio("Central air conditioning", ["Y", "N"], index=["Y", "N"].index(h["air"]), horizontal=True,
                          format_func=lambda v: "Yes" if v == "Y" else "No")
-
-        st.subheader("Size and rooms")
+        st.markdown("**Size and rooms**")
         c = st.columns(4)
-        first = c[0].number_input("1st floor area (sq ft)", 300, 5000, 1100, step=50)
-        second = c[1].number_input("2nd floor area (sq ft)", 0, 2500, 0, step=50)
-        bsmt = c[2].number_input("Basement area (sq ft)", 0, 6000, 1000, step=50)
-        lot = c[3].number_input("Lot area (sq ft)", 1300, 220000, 9500, step=250)
+        first = c[0].number_input("1st floor area (sq ft)", 300, 5000, h["first"], step=50)
+        second = c[1].number_input("2nd floor area (sq ft)", 0, 2500, h["second"], step=50)
+        bsmt = c[2].number_input("Basement area (sq ft)", 0, 6000, h["bsmt"], step=50)
+        lot = c[3].number_input("Lot area (sq ft)", 1300, 220000, h["lot"], step=250)
         c = st.columns(5)
-        beds = c[0].number_input("Bedrooms", 0, 8, 3)
-        full = c[1].number_input("Full bathrooms", 0, 4, 2)
-        half = c[2].number_input("Half bathrooms", 0, 2, 0)
-        fire = c[3].number_input("Fireplaces", 0, 3, 1)
-        cars = c[4].number_input("Garage capacity (cars)", 0, 4, 2)
+        beds = c[0].number_input("Bedrooms", 0, 8, h["beds"])
+        full = c[1].number_input("Full bathrooms", 0, 4, h["full"])
+        half = c[2].number_input("Half bathrooms", 0, 2, h["half"])
+        fire = c[3].number_input("Fireplaces", 0, 3, h["fire"])
+        cars = c[4].number_input("Garage (cars)", 0, 4, h["cars"])
+        if st.form_submit_button("Update estimate", width="stretch"):
+            st.session_state.house = dict(nbhd=nbhd, bldg=bldg, style=style, oq=oq, oc=oc, yb=int(yb), yr=int(yr),
+                                          exq=exq, kq=kq, air=air, first=int(first), second=int(second),
+                                          bsmt=int(bsmt), lot=int(lot), beds=int(beds), full=int(full),
+                                          half=int(half), fire=int(fire), cars=int(cars))
+            st.rerun()
 
-        submitted = st.form_submit_button("Estimate price", type="primary", width="stretch")
 
-    living = first + second
-    rooms = int(np.clip(beds + 3, 2, 14))
-    overrides = {
-        "Neighborhood": nbhd, "BldgType": bldg, "HouseStyle": style,
-        "OverallQual": oq, "OverallCond": oc, "YearBuilt": yb, "YearRemodAdd": max(yr, yb),
-        "ExterQual": exq, "KitchenQual": kq, "CentralAir": air,
-        "1stFlrSF": first, "2ndFlrSF": second, "GrLivArea": living, "LowQualFinSF": 0,
-        "TotalBsmtSF": bsmt, "BsmtFinSF1": min(bsmt, 400), "BsmtFinSF2": 0,
-        "BsmtUnfSF": max(bsmt - 400, 0), "LotArea": lot,
-        "BedroomAbvGr": beds, "TotRmsAbvGrd": rooms, "FullBath": full, "HalfBath": half,
-        "Fireplaces": fire, "GarageCars": cars, "GarageArea": 0 if cars == 0 else 260 * cars,
-        "GarageYrBlt": yb,
+def house_overrides(h: dict) -> dict:
+    living = h["first"] + h["second"]
+    o = {
+        "Neighborhood": h["nbhd"], "BldgType": h["bldg"], "HouseStyle": h["style"],
+        "OverallQual": h["oq"], "OverallCond": h["oc"], "YearBuilt": h["yb"], "YearRemodAdd": max(h["yr"], h["yb"]),
+        "ExterQual": h["exq"], "KitchenQual": h["kq"], "CentralAir": h["air"],
+        "1stFlrSF": h["first"], "2ndFlrSF": h["second"], "GrLivArea": living, "LowQualFinSF": 0,
+        "TotalBsmtSF": h["bsmt"], "BsmtFinSF1": min(h["bsmt"], 400), "BsmtFinSF2": 0,
+        "BsmtUnfSF": max(h["bsmt"] - 400, 0), "LotArea": h["lot"],
+        "BedroomAbvGr": h["beds"], "TotRmsAbvGrd": int(np.clip(h["beds"] + 3, 2, 14)), "FullBath": h["full"],
+        "HalfBath": h["half"], "Fireplaces": h["fire"], "GarageCars": h["cars"],
+        "GarageArea": 0 if h["cars"] == 0 else 260 * h["cars"], "GarageYrBlt": h["yb"],
     }
-    if bsmt == 0:
-        overrides.update({c: "NA" for c in ["BsmtQual", "BsmtCond", "BsmtExposure", "BsmtFinType1", "BsmtFinType2"]})
-        overrides.update({"BsmtFullBath": 0, "BsmtHalfBath": 0})
-    if cars == 0:
-        overrides.update({c: "NA" for c in ["GarageType", "GarageFinish", "GarageQual", "GarageCond"]})
-        overrides["GarageYrBlt"] = np.nan
-    if fire == 0:
-        overrides["FireplaceQu"] = "NA"
+    if h["bsmt"] == 0:
+        o.update({c: "NA" for c in ["BsmtQual", "BsmtCond", "BsmtExposure", "BsmtFinType1", "BsmtFinType2"]})
+        o.update({"BsmtFullBath": 0, "BsmtHalfBath": 0})
+    if h["cars"] == 0:
+        o.update({c: "NA" for c in ["GarageType", "GarageFinish", "GarageQual", "GarageCond"]})
+        o["GarageYrBlt"] = np.nan
+    if h["fire"] == 0:
+        o["FireplaceQu"] = "NA"
+    return o
 
-    schema_local = similar_house_defaults(nbhd, oq)
-    row = make_input_row(overrides, schema_local)
-    price = float(predict_frame(model, row)[0])
+
+def page_estimator():
+    ui.topbar(PAGES, "Estimate")
+    ui.hero()
+    h = house_state()
+    overrides = house_overrides(h)
+    living = overrides["GrLivArea"]
+    schema_local = similar_house_defaults(h["nbhd"], h["oq"])
+    price = float(predict_frame(model, make_input_row(overrides, schema_local))[0])
     lo = price * np.exp(metrics["log_residual_interval_80"]["p10"])
     hi = price * np.exp(metrics["log_residual_interval_80"]["p90"])
+    name = NEIGHBORHOODS.get(h["nbhd"], h["nbhd"])
+    peers = df[df["Neighborhood"] == h["nbhd"]]
+    med = float(peers["SalePrice"].median()) if len(peers) else float(df["SalePrice"].median())
+    baths = h["full"] + 0.5 * h["half"]
+    baths_txt = f"{baths:g}"
 
-    if not submitted:
-        st.info("Showing the estimate for the default house. Change the details and press **Estimate price**.")
-    c = st.columns([1, 1, 1])
-    c[0].metric("Estimated sale price", usd(price))
-    c[1].metric("80% range", f"{usd_k(lo)} – {usd_k(hi)}",
-                help="Based on the spread of errors on held-out houses: 8 in 10 sold within this range.")
-    c[2].metric("Price per sq ft", usd(price / max(living, 1)))
+    st.write("")
+    left, right = st.columns([1, 1.75], gap="large")
+    with left:
+        span_lo, span_hi = lo * 0.92, hi * 1.08
+        pos = lambda v: (v - span_lo) / (span_hi - span_lo) * 100  # noqa: E731
+        diff = (price / med - 1) * 100
+        st.html(f"""
+<div class="addr">{ui.ico("pin", 15)}<span>{ui.esc(name)}, Ames, Iowa</span></div>
+<div class="price">{usd(price)}</div>
+<div class="specs"><b>{h["beds"]}</b> Beds<span class="sep"></span><b>{baths_txt}</b> Bathrooms<span class="sep"></span>{living:,} sqft</div>
+<div class="side-label">Estimate range (80%)</div>
+<div class="range-bar"><div class="range-fill" style="left:{pos(lo):.1f}%;right:{100 - pos(hi):.1f}%"></div>
+<div class="range-dot" style="left:calc({pos(price):.1f}% - 9px)"></div></div>
+<div class="range-ends"><span>{usd_k(lo)}</span><span>{usd_k(hi)}</span></div>
+<div class="small" style="margin-top:10px">Eight in ten held-out houses sold within this range of the model's estimate.</div>
+<div class="side-label">Neighbourhood</div>
+<div class="small">Median sale in {ui.esc(name)}: <b style="color:{ui.INK}">{usd_k(med)}</b> ({len(peers)} sales, 2006–2010).
+This estimate is <b style="color:{ui.INK}">{abs(diff):.0f}% {"above" if diff >= 0 else "below"}</b> that median, at {usd(price / max(living, 1))} per sq ft.</div>
+<div style="height:22px"></div>""")
+        if st.button("Edit property details", width="stretch"):
+            edit_house()
+        st.html('<div class="small" style="margin-top:12px">Or compare with similar past sales below</div>')
 
-    st.subheader("What if?")
-    c1, c2 = st.columns(2)
+    with right:
+        remod = f", remodelled in {h['yr']}" if h["yr"] > h["yb"] else ""
+        garage = f"a {h['cars']}-car garage" if h["cars"] else "no garage"
+        basement = f"a {h['bsmt']:,} sq ft basement" if h["bsmt"] else "no basement"
+        st.html(f"""
+<div class="section-label">About</div>
+<div class="about">{STYLE.get(h["style"], h["style"])} {BLDG.get(h["bldg"], h["bldg"]).lower()} home in
+<b>{ui.esc(name)}</b>, built in {h["yb"]}{remod}. It has {living:,} sq ft of living space over
+{"two floors" if h["second"] else "one floor"}, {basement}, {garage} and a {h["lot"]:,} sq ft lot.
+Overall quality is rated {h["oq"]}/10 and condition {h["oc"]}/10, with {QUALITY.get(h["kq"], h["kq"]).lower()}
+kitchen finishes.<br><br>
+Details not set here are filled in from similar sales: the same neighbourhood and a similar quality rating.
+Use <b>Edit property details</b> to describe a different house.</div>
+<div class="rule"></div>
+<div class="section-label">Property details</div>
+{ui.detail_grid([
+    ("Property type", BLDG.get(h["bldg"], h["bldg"])), ("Year built", h["yb"]),
+    ("Remodelled", h["yr"] if h["yr"] > h["yb"] else "Never"), ("House style", STYLE.get(h["style"], h["style"])),
+    ("Overall quality", f"{h['oq']} / 10"), ("Condition", f"{h['oc']} / 10"),
+    ("Exterior", QUALITY.get(h["exq"], h["exq"])), ("Kitchen", QUALITY.get(h["kq"], h["kq"])),
+    ("Basement", f"{h['bsmt']:,} sq ft" if h["bsmt"] else "None"),
+    ("Garage", f"{h['cars']} cars" if h["cars"] else "None"),
+    ("Lot area", f"{h['lot']:,} sq ft"), ("Central air", "Yes" if h["air"] == "Y" else "No"),
+    ("Fireplaces", h["fire"]), ("Bedrooms", h["beds"]), ("Bathrooms", baths_txt), ("Living area", f"{living:,} sq ft"),
+])}
+<div class="rule"></div>
+<div class="section-label">How this estimate was made</div>
+<div class="about">{ui.esc(metrics["selected_model"])}, trained on 1,458 Ames sales from 2006–2010. On houses it never saw,
+it is off by <b>{metrics["holdout"]["mape_pct"]:.1f}%</b> on average (mean absolute error {usd(metrics["holdout"]["mae_usd"])}).
+Prices reflect that period, not today's market.</div>""")
+
+    st.html('<div class="rule"></div><div class="section-label" style="font-size:1.25rem">What if?</div>')
+    c1, c2 = st.columns(2, gap="large")
     q_rows = pd.concat([make_input_row({**overrides, "OverallQual": q}, schema_local) for q in range(1, 11)])
     fig = px.line(x=list(range(1, 11)), y=predict_frame(model, q_rows), markers=True,
-                  labels={"x": "Overall quality", "y": "Estimated price"},
-                  title="Estimate as overall quality changes")
-    fig.add_vline(x=oq, line_dash="dot", line_color=GREY)
+                  labels={"x": "Overall quality", "y": "Estimated price"}, title="Estimate as overall quality changes")
+    fig.add_vline(x=h["oq"], line_dash="dot", line_color=ui.YELLOW, line_width=2)
     fig.update_layout(yaxis_tickprefix="$")
-    c1.plotly_chart(fig, width="stretch")
+    c1.plotly_chart(ui.style_fig(fig, 360), width="stretch")
 
-    sizes = np.linspace(max(400, first * 0.5), first * 1.8, 12).round()
-    s_rows = pd.concat([make_input_row({**overrides, "1stFlrSF": s, "GrLivArea": s + second}, schema_local)
+    sizes = np.linspace(max(400, h["first"] * 0.5), h["first"] * 1.8, 12).round()
+    s_rows = pd.concat([make_input_row({**overrides, "1stFlrSF": s, "GrLivArea": s + h["second"]}, schema_local)
                         for s in sizes])
-    fig = px.line(x=sizes + second, y=predict_frame(model, s_rows), markers=True,
-                  labels={"x": "Living area (sq ft)", "y": "Estimated price"},
-                  title="Estimate as living area changes")
-    fig.add_vline(x=living, line_dash="dot", line_color=GREY)
+    fig = px.line(x=sizes + h["second"], y=predict_frame(model, s_rows), markers=True,
+                  labels={"x": "Living area (sq ft)", "y": "Estimated price"}, title="Estimate as living area changes")
+    fig.add_vline(x=living, line_dash="dot", line_color=ui.YELLOW, line_width=2)
     fig.update_layout(yaxis_tickprefix="$")
-    c2.plotly_chart(fig, width="stretch")
+    c2.plotly_chart(ui.style_fig(fig, 360), width="stretch")
 
-    st.subheader("Comparable sales")
-    comps = df[df["Neighborhood"] == nbhd].copy()
-    if comps.empty:
-        comps = df.copy()
+    st.html('<div class="section-label" style="font-size:1.25rem;margin-top:18px">Comparable sales</div>')
+    comps = peers.copy() if len(peers) else df.copy()
     comps["distance"] = (((comps["GrLivArea"] - living) / 400) ** 2
-                         + ((comps["OverallQual"] - oq) / 1.5) ** 2
-                         + ((comps["YearBuilt"] - yb) / 20) ** 2) ** 0.5
+                         + ((comps["OverallQual"] - h["oq"]) / 1.5) ** 2
+                         + ((comps["YearBuilt"] - h["yb"]) / 20) ** 2) ** 0.5
     comps = comps.nsmallest(6, "distance")
     st.dataframe(
         comps[["NeighborhoodName", "SalePrice", "GrLivArea", "OverallQual", "YearBuilt",
@@ -271,7 +339,10 @@ def page_estimator():
 
 
 def page_performance():
-    st.title("Model performance")
+    ui.topbar(PAGES, "Model")
+    ui.page_head("Model performance", "How accurate is the estimate?",
+                 "Eight models compared under identical cross-validation folds, then checked on houses held back "
+                 "from training.")
     h = metrics["holdout"]
     st.caption(f"Selected model: **{metrics['selected_model']}**, chosen by 5-fold cross-validation. "
                f"All scores below are on {metrics['n_holdout_rows']} houses the models never saw during training or tuning.")
@@ -290,7 +361,7 @@ def page_performance():
                 marker_color=ACCENT)
     fig.update_layout(barmode="group", xaxis_title="RMSLE (lower is better)", height=420,
                       legend=dict(orientation="h", y=1.08))
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(ui.style_fig(fig), width="stretch")
     table = comparison[["model", "cv_rmsle_mean", "cv_rmsle_std", "holdout_rmsle", "holdout_mae_usd",
                         "holdout_r2", "best_params"]].rename(columns={
         "model": "Model", "cv_rmsle_mean": "CV RMSLE", "cv_rmsle_std": "CV SD", "holdout_rmsle": "Holdout RMSLE",
@@ -310,12 +381,12 @@ def page_performance():
     lim = [hd[["actual", "predicted"]].min().min(), hd[["actual", "predicted"]].max().max()]
     fig.add_trace(go.Scatter(x=lim, y=lim, mode="lines", line=dict(dash="dash", color=GREY), name="Perfect"))
     fig.update_layout(xaxis_tickprefix="$", yaxis_tickprefix="$", showlegend=False)
-    c1.plotly_chart(fig, width="stretch")
+    c1.plotly_chart(ui.style_fig(fig), width="stretch")
 
     fig = px.histogram(hd, x="error_pct", nbins=40, title="Prediction error (%)",
                        labels={"error_pct": "Error (% of actual price)"})
     fig.update_layout(yaxis_title="Houses", bargap=0.05)
-    c2.plotly_chart(fig, width="stretch")
+    c2.plotly_chart(ui.style_fig(fig), width="stretch")
 
     c1, c2 = st.columns(2)
     top = importance.head(15).iloc[::-1]
@@ -323,7 +394,7 @@ def page_performance():
                  title="Most important inputs (permutation importance)",
                  labels={"importance_mean": "Increase in RMSLE when shuffled", "feature": ""})
     fig.update_layout(height=480)
-    c1.plotly_chart(fig, width="stretch")
+    c1.plotly_chart(ui.style_fig(fig), width="stretch")
 
     nb_err = (hd.groupby("NeighborhoodName")["error_pct"].apply(lambda s: s.abs().median())
               .sort_values().reset_index())
@@ -331,12 +402,14 @@ def page_performance():
                  title="Median absolute error by neighbourhood (holdout)",
                  labels={"error_pct": "Median absolute error (%)", "NeighborhoodName": ""})
     fig.update_layout(height=480)
-    c2.plotly_chart(fig, width="stretch")
+    c2.plotly_chart(ui.style_fig(fig), width="stretch")
 
 
 def page_batch():
-    st.title("Batch predictions")
-    st.caption("Upload a CSV with the Kaggle columns. Missing columns are filled with typical values.")
+    ui.topbar(PAGES, "Batch")
+    ui.page_head("Batch predictions", "Value many houses at once",
+                 "Upload a CSV with the Kaggle columns and download an estimate for every row.")
+    st.caption("Missing columns are filled with typical values.")
     up = st.file_uploader("CSV file", type="csv")
     use_test = st.toggle("Use the Kaggle test set (1,459 houses) instead")
     if up is None and not use_test:
@@ -364,7 +437,7 @@ def page_batch():
     k[2].metric("Range", f"{usd_k(out['PredictedPrice'].min())} – {usd_k(out['PredictedPrice'].max())}")
     fig = px.histogram(out, x="PredictedPrice", nbins=50, title="Predicted prices")
     fig.update_layout(xaxis_tickprefix="$", bargap=0.05, yaxis_title="Houses")
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(ui.style_fig(fig), width="stretch")
     st.dataframe(out, hide_index=True, width="stretch",
                  column_config={"PredictedPrice": st.column_config.NumberColumn(format="$%,d")})
     st.download_button("Download predictions (CSV)", out.to_csv(index=False), "predictions.csv",
@@ -372,7 +445,8 @@ def page_batch():
 
 
 def page_about():
-    st.title("About this project")
+    ui.topbar(PAGES, "About")
+    ui.page_head("About", "About this project", "Data, method and limitations.")
     st.markdown(f"""
 **Goal.** Predict the sale price of a house in Ames, Iowa from 79 descriptive features
 ([Kaggle: House Prices – Advanced Regression Techniques](https://www.kaggle.com/competitions/house-prices-advanced-regression-techniques)).
@@ -400,11 +474,11 @@ Built by **Eyob Mulugeta** · [Source code](https://github.com/Jobmrtall/House-P
 """)
 
 
-pg = st.navigation([
-    st.Page(page_overview, title="Market overview", icon=":material/bar_chart:", url_path="overview", default=True),
-    st.Page(page_estimator, title="Price estimator", icon=":material/calculate:", url_path="estimator"),
-    st.Page(page_performance, title="Model performance", icon=":material/insights:", url_path="performance"),
-    st.Page(page_batch, title="Batch predictions", icon=":material/upload_file:", url_path="batch"),
-    st.Page(page_about, title="About", icon=":material/info:", url_path="about"),
-])
-pg.run()
+PAGES = [
+    st.Page(page_estimator, title="Estimate", url_path="estimate", default=True),
+    st.Page(page_overview, title="Market", url_path="overview"),
+    st.Page(page_performance, title="Model", url_path="performance"),
+    st.Page(page_batch, title="Batch", url_path="batch"),
+    st.Page(page_about, title="About", url_path="about"),
+]
+st.navigation(PAGES, position="hidden").run()
