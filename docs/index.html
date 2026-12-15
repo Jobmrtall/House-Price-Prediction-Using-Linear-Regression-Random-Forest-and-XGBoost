@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House Price Predictor</title>
+<meta name="description" content="Value a house from its characteristics, explore the Ames, Iowa market and compare eight models. A leakage-free scikit-learn pipeline with an ElasticNet + XGBoost + LightGBM blend.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="House Price Predictor">
+<meta property="og:description" content="Value a house from its characteristics, explore the Ames, Iowa market and compare eight models. A leakage-free scikit-learn pipeline with an ElasticNet + XGBoost + LightGBM blend.">
+<meta property="og:url" content="https://jobmrtall.github.io/House-Price-Prediction-Using-Linear-Regression-Random-Forest-and-XGBoost/">
+<meta property="og:image" content="https://jobmrtall.github.io/House-Price-Prediction-Using-Linear-Regression-Random-Forest-and-XGBoost/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://jobmrtall.github.io/House-Price-Prediction-Using-Linear-Regression-Random-Forest-and-XGBoost/preview.png">
+<style>
+  :root { --ink:#14213d; --muted:#5b6475; --bg:#f7f8fb; --accent:#2c7fb8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); line-height:1.55; }
+  main { max-width:880px; margin:0 auto; padding:48px 22px 56px; }
+  .bar { height:6px; background:var(--accent); }
+  h1 { font-size:clamp(28px,5vw,40px); margin:0 0 8px; line-height:1.15; }
+  .lede { font-size:18px; color:var(--muted); margin:0 0 28px; }
+  .cta { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; font-weight:700; font-size:18px; padding:14px 26px; border-radius:10px; }
+  .cta:hover { filter:brightness(1.08); }
+  .secondary { display:inline-block; margin:12px 0 0 18px; color:var(--ink); font-weight:600; white-space:nowrap; }
+  .note { font-size:14px; color:var(--muted); margin:12px 0 32px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:14px; margin:0 0 32px; }
+  .stat { background:#fff; border:1px solid #e3e6ee; border-radius:10px; padding:16px; }
+  .stat b { display:block; font-size:26px; color:var(--accent); }
+  .stat span { font-size:14px; color:var(--muted); }
+  img { width:100%; height:auto; border:1px solid #e3e6ee; border-radius:10px; }
+  h2 { font-size:20px; margin:36px 0 8px; }
+  ul { padding-left:20px; }
+  .warn { background:#fff7e6; border:1px solid #f3d89a; border-radius:10px; padding:12px 16px; font-size:15px; }
+  footer { margin-top:40px; font-size:14px; color:var(--muted); }
+  footer a { color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="bar"></div>
+<main>
+  <h1>House Price Predictor</h1>
+  <p class="lede">Value a house from its characteristics, explore the Ames, Iowa market and compare eight models. A leakage-free scikit-learn pipeline with an ElasticNet + XGBoost + LightGBM blend.</p>
+  <a class="cta" href="https://eyob-house-price-predictor.streamlit.app">Launch the live app &rarr;</a>
+  <a class="secondary" href="https://github.com/Jobmrtall/House-Price-Prediction-Using-Linear-Regression-Random-Forest-and-XGBoost">View the code</a>
+  <p class="note">Hosted free on Streamlit Community Cloud. If the app has been idle it may show a &ldquo;wake up&rdquo; button and take about 30 seconds to start.</p>
+  <div class="stats"><div class="stat"><b>0.937</b><span>R² on unseen houses</span></div><div class="stat"><b>7.3%</b><span>mean absolute % error</span></div><div class="stat"><b>$12.9k</b><span>mean absolute error</span></div><div class="stat"><b>8</b><span>models compared</span></div></div>
+  <img src="preview.png" alt="Model summary and predicted vs actual sale prices on the holdout set">
+  <h2>What you can do in the app</h2>
+  <ul><li>Estimate a property&#x27;s price with an 80% range, plus what-if curves for quality and size</li><li>Explore the market: price distribution, price by neighbourhood and trends by decade</li><li>Compare models: predicted vs actual, error distribution and feature importance</li><li>Score a whole CSV of properties and download the results</li></ul>
+  
+  <footer>Built by Eyob Mulugeta Berhanu &middot; <a href="https://github.com/Jobmrtall">GitHub</a> &middot; <a href="https://github.com/Jobmrtall/House-Price-Prediction-Using-Linear-Regression-Random-Forest-and-XGBoost#readme">Full methods and results</a></footer>
+</main>
+</body>
+</html>
